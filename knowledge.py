@@ -2,6 +2,7 @@
 import math 
 from config import SOURCE, TOP_K, MIN_SCORE
 from config import MODEL_ID,EMBED_MODEL_ID,ENDPOINT,COMPARTMENT_ID
+
 def make_llm(temperature=0.0,max_tokens = 200):
     import oci 
     from langchain_oci import ChatOCIGenAI
