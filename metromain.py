@@ -1,81 +1,85 @@
-from config import SOURCE
-from knowledge import chunk_rules, build_index, make_embedder, make_llm
-from tools import CardDesk
-from agents import InfoAgent, CardAgent, Coordinator, summarize
- 
- 
-def load_rules():
-    with open(SOURCE, "r", encoding="utf-8") as file:
-        return file.read()
- 
- 
+import sys
+from config import POLICY_TEXT, REQUESTS
+from knowledge import chunk_policy, build_index, make_embedder, make_llm
+from tools import LeaveDesk
+from agents import PolicyAgent, ActionAgent, Coordinator, summarize
+
+
 def build_app():
- 
+
     llm = make_llm()
     embedder = make_embedder()
- 
- 
-    rules_text = load_rules()
- 
- 
-    chunks = chunk_rules(rules_text)
- 
- 
+
+    chunks = chunk_policy(POLICY_TEXT)
+
     index = build_index(chunks, embedder)
- 
-    # 5. Create metro card desk
-    desk = CardDesk()
- 
- 
-    info_agent = InfoAgent(
+    print("Indexed chunks:", len(index))
+
+    desk = LeaveDesk()
+
+    policy_agent = PolicyAgent(
         llm=llm,
         embedder=embedder,
         index=index,
     )
- 
-    card_agent = CardAgent(
+
+    action_agent = ActionAgent(
         llm=llm,
         desk=desk,
     )
- 
-  
+
     coordinator = Coordinator(
-        info_agent=info_agent,
-        card_agent=card_agent,
+        policy_agent=policy_agent,
+        action_agent=action_agent,
     )
- 
-    return coordinator
- 
- 
+
+    return coordinator, desk
+
+
 def main():
- 
- 
-    coordinator = build_app()
- 
-    requests = [
-        "MC-1001: What are the metro travel rules?",
-        "MC-1001: Check my balance",
-        "MC-1001: Recharge 200 rupees",
-        "MC-1001: Check my balance",
-    ]
- 
+
+    if "--check" in sys.argv:
+        llm = make_llm()
+        reply = llm.invoke("Reply with exactly: OCI Generative AI is working.")
+        print(reply.content)
+
+        embedder = make_embedder()
+        print("Embedding size:", len(embedder.embed_query("hello")))
+        return
+
+    coordinator, desk = build_app()
+
     results = []
- 
-    for request in requests:
-        result = coordinator.process(request)
-        results.append(result)
- 
-        print("\n" + "=" * 60)
-        print("Request :", result["request"])
-        print("Agent   :", result["agent"])
-        print("Status  :", result["status"])
-        print("Answer  :", result["answer"])
- 
-    print("\n" + "=" * 60)
-    print("SUMMARY")
-    print("=" * 60)
-    print(summarize(results))
- 
- 
+
+    if "--interactive" in sys.argv:
+        while True:
+            request = input("Leave request (or exit): ")
+
+            if request.strip().lower() in ("", "exit", "quit"):
+                break
+
+            result = coordinator.process(request)
+
+            print()
+            print("Request:", result["request"])
+            print(f'[{result["agent"]}] {result["status"]}')
+            print("Answer:", result["answer"])
+
+    else:
+        for request in REQUESTS:
+            result = coordinator.process(request)
+            results.append(result)
+
+            print()
+            print("Request:", result["request"])
+            print(f'[{result["agent"]}] {result["status"]}')
+            print("Answer:", result["answer"])
+
+        print()
+        print("Summary:", summarize(results))
+        print("Leaves:", desk.leaves)
+        print("A2A messages:", len(coordinator.log))
+
+
 if __name__ == "__main__":
     main()
